@@ -101,7 +101,7 @@ FROM       students s
 JOIN       users u
            ON s.user_id = u.user_id
 WHERE      s.is_seeking_internship = 1
-  AND      NOT EXISTS (
+  AND      EXISTS (
                SELECT 1
                FROM   project_team_members tm
                WHERE  tm.student_id = s.student_id
@@ -109,11 +109,13 @@ WHERE      s.is_seeking_internship = 1
            )
   AND      NOT EXISTS (
                SELECT 1
-               FROM   project_proposals pr
-               WHERE  pr.student_id = s.student_id
-                 AND  pr.review_status IN ('SHORTLISTED', 'ACCEPTED')
+               FROM   project_team_members tm2
+               JOIN   dxp_weekly_logs wl
+                      ON tm2.team_id = wl.team_id
+               WHERE  tm2.student_id = s.student_id
+                 AND  wl.ai_rag_status = 'RED'
            )
-ORDER BY   s.availability_date, s.student_id;
+ORDER BY   s.student_id;
 
 
 -- ----------------------------------------------------------------------------

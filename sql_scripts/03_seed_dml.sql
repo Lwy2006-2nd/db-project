@@ -23,22 +23,22 @@ INSERT INTO users (user_id, email, password_hash, user_role, phone_number, accou
 VALUES ('USR-CMP-02', 'hr@nexafintech.my', 'hash_cmp_02', 'EMPLOYER', '+60123002002', 'ACTIVE');
 
 INSERT INTO users (user_id, email, password_hash, user_role, phone_number, account_status)
-VALUES ('USR-STU-01', 'wueyyong@siswa.um.edu.my', 'hash_stu_01', 'STUDENT', '+60123003001', 'ACTIVE');
+VALUES ('USR-STU-01', '25004812@siswa.um.edu.my', 'hash_stu_01', 'STUDENT', '+60123003001', 'ACTIVE');
 
 INSERT INTO users (user_id, email, password_hash, user_role, phone_number, account_status)
-VALUES ('USR-STU-02', 'joe.zu@siswa.um.edu.my', 'hash_stu_02', 'STUDENT', '+60123003002', 'ACTIVE');
+VALUES ('USR-STU-02', '25007394@siswa.um.edu.my', 'hash_stu_02', 'STUDENT', '+60123003002', 'ACTIVE');
 
 INSERT INTO users (user_id, email, password_hash, user_role, phone_number, account_status)
-VALUES ('USR-STU-03', 'lienn.tan@siswa.um.edu.my', 'hash_stu_03', 'STUDENT', '+60123003003', 'ACTIVE');
+VALUES ('USR-STU-03', '25006158@siswa.um.edu.my', 'hash_stu_03', 'STUDENT', '+60123003003', 'ACTIVE');
 
 INSERT INTO users (user_id, email, password_hash, user_role, phone_number, account_status)
-VALUES ('USR-STU-04', 'xuanning.lim@siswa.um.edu.my', 'hash_stu_04', 'STUDENT', '+60123003004', 'ACTIVE');
+VALUES ('USR-STU-04', '25009247@siswa.um.edu.my', 'hash_stu_04', 'STUDENT', '+60123003004', 'ACTIVE');
 
 INSERT INTO users (user_id, email, password_hash, user_role, phone_number, account_status)
-VALUES ('USR-STU-05', 'liwa.ahmad@siswa.um.edu.my', 'hash_stu_05', 'STUDENT', '+60123003005', 'ACTIVE');
+VALUES ('USR-STU-05', '25003561@siswa.um.edu.my', 'hash_stu_05', 'STUDENT', '+60123003005', 'ACTIVE');
 
 INSERT INTO users (user_id, email, password_hash, user_role, phone_number, account_status)
-VALUES ('USR-STU-06', 'arif.hassan@siswa.um.edu.my', 'hash_stu_06', 'STUDENT', '+60123003006', 'ACTIVE');
+VALUES ('USR-STU-06', '25008029@siswa.um.edu.my', 'hash_stu_06', 'STUDENT', '+60123003006', 'ACTIVE');
 
 -- ----------------------------------------------------------------------------
 -- 2. STUDENTS (1:1 with STUDENT USERS)
@@ -55,7 +55,7 @@ INSERT INTO students (
     student_id, user_id, full_name, institution_name, field_of_study,
     year_of_study, expected_grad_year, is_seeking_internship, availability_date, bio_summary
 ) VALUES (
-    'STU-002', 'USR-STU-02', 'Joe Vei Xiang Zu', 'Universiti Malaya', 'Computer Science (Data Science)',
+    'STU-002', 'USR-STU-02', 'Joe Vei', 'Universiti Malaya', 'Computer Science (Data Science)',
     'YEAR_2', 2028, 1, DATE '2027-01-15', 'Data architecture and relational modeling enthusiast.'
 );
 
@@ -63,7 +63,7 @@ INSERT INTO students (
     student_id, user_id, full_name, institution_name, field_of_study,
     year_of_study, expected_grad_year, is_seeking_internship, availability_date, bio_summary
 ) VALUES (
-    'STU-003', 'USR-STU-03', 'Lienn Tan', 'Universiti Malaya', 'Information Systems',
+    'STU-003', 'USR-STU-03', 'Yew Lienn', 'Universiti Malaya', 'Information Systems',
     'YEAR_2', 2028, 0, DATE '2027-02-01', 'UI/UX workflow designer and system analyst.'
 );
 
@@ -71,7 +71,7 @@ INSERT INTO students (
     student_id, user_id, full_name, institution_name, field_of_study,
     year_of_study, expected_grad_year, is_seeking_internship, availability_date, bio_summary
 ) VALUES (
-    'STU-004', 'USR-STU-04', 'Xuan Ning Lim', 'Universiti Malaya', 'Software Engineering',
+    'STU-004', 'USR-STU-04', 'Lim Xuan Ning', 'Universiti Malaya', 'Software Engineering',
     'YEAR_2', 2028, 1, DATE '2027-01-20', 'Backend API and agile delivery contributor.'
 );
 
@@ -79,7 +79,7 @@ INSERT INTO students (
     student_id, user_id, full_name, institution_name, field_of_study,
     year_of_study, expected_grad_year, is_seeking_internship, availability_date, bio_summary
 ) VALUES (
-    'STU-005', 'USR-STU-05', 'Liwa Ahmad', 'Universiti Malaya', 'Computer Science (AI)',
+    'STU-005', 'USR-STU-05', 'Djasser Liwa', 'Universiti Malaya', 'Computer Science (AI)',
     'YEAR_2', 2028, 1, DATE '2027-01-15', 'Applied machine learning and analytics builder.'
 );
 
