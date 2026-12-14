@@ -112,4 +112,4 @@ VALUES ('MEM-TST-05', 'TEAM-001', 'STU-005', 'ML_ENGINEER', 'ACTIVE');
 INSERT INTO project_team_members (member_id, team_id, student_id, role_designation, membership_status)
 VALUES ('MEM-TST-06', 'TEAM-001', 'STU-006', 'QA_TESTER', 'ACTIVE');
 
-ROLLBACK;
+ROLLBACK; 
