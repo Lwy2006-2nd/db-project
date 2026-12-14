@@ -1,0 +1,79 @@
+SQL> @sql_scripts/05_verification_tests.sql
+=== TEST 1: NOT NULL Constraint (Inserting NULL email into USERS) ===
+VALUES ('USR-TST-01', NULL, 'hash_test_01', 'STUDENT')
+                      *
+ERROR at line 2:
+ORA-01400: cannot insert NULL into ("KABEL_DXP"."USERS"."EMAIL") 
+
+
+=== TEST 2: UNIQUE Constraint (Inserting duplicate email into USERS) ===
+INSERT INTO users (user_id, email, password_hash, user_role)
+*
+ERROR at line 1:
+ORA-00001: unique constraint (KABEL_DXP.UQ_USERS_EMAIL) violated 
+
+
+=== TEST 3: FOREIGN KEY Constraint (Invalid student_id in PROJECT_TEAM_MEMBERS) ===
+INSERT INTO project_team_members (member_id, team_id, student_id, role_designation, membership_status)
+*
+ERROR at line 1:
+ORA-02291: integrity constraint (KABEL_DXP.FK_PTM_STUD) violated - parent key 
+not found 
+
+
+=== TEST 4: FOREIGN KEY Constraint (Deleting parent COMPANY with child projects) ===
+DELETE FROM companies
+*
+ERROR at line 1:
+ORA-02292: integrity constraint (KABEL_DXP.FK_PROJ_COMP) violated - child 
+record found 
+
+
+=== TEST 5: CHECK Constraint (Invalid ai_rag_status in DXP_WEEKLY_LOGS) ===
+INSERT INTO dxp_weekly_logs (
+*
+ERROR at line 1:
+ORA-02290: check constraint (KABEL_DXP.CK_WL_RAG) violated 
+
+
+=== TEST 6: TRIGGER Constraint (Exceeding 7 TECHNICAL skills for STU-001) ===
+
+1 row created.
+
+
+1 row created.
+
+
+1 row created.
+
+
+1 row created.
+
+INSERT INTO student_skills (skill_id, student_id, skill_name, skill_category, is_ai_recommended)
+            *
+ERROR at line 1:
+ORA-20001: A student cannot exceed 7 TECHNICAL skills. 
+ORA-06512: at "KABEL_DXP.TRG_MAX_TECH_SKILLS", line 13 
+ORA-04088: error during execution of trigger 'KABEL_DXP.TRG_MAX_TECH_SKILLS' 
+
+
+=== TEST 7: TRIGGER Constraint (Exceeding 5 ACTIVE members in TEAM-001) ===
+
+1 row created.
+
+
+1 row created.
+
+INSERT INTO project_team_members (member_id, team_id, student_id, role_designation, membership_status)
+            *
+ERROR at line 1:
+ORA-20002: A project team cannot exceed 5 ACTIVE members. 
+ORA-06512: at "KABEL_DXP.TRG_MAX_ACTIVE_TEAM_MEMBERS", line 13 
+ORA-04088: error during execution of trigger 
+'KABEL_DXP.TRG_MAX_ACTIVE_TEAM_MEMBERS' 
+
+
+
+Rollback complete.
+
+SQL> SPOOL OFF

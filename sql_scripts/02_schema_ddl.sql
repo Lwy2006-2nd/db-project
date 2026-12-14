@@ -1,156 +1,269 @@
 -- ============================================================================
 -- KABEL DXP: AI Talent Matching & Project Management System
--- Script  : 04_complex_queries.sql
+-- Script  : 02_schema_ddl.sql
 -- Target  : Oracle Database 21c XE | PDB: XEPDB1 | Schema User: kabel_dxp
--- Purpose : Task 13 — 4 complex SQL queries using multi-table JOINs,
---           aggregations (GROUP BY / HAVING), and nested subqueries.
+-- Purpose : Creates all 12 normalized (3NF) tables, Primary Keys, Foreign Keys,
+--           UNIQUE, NOT NULL, CHECK constraints, and business-rule triggers
+--           in parent-to-child dependency order.
 -- ============================================================================
 
 SET DEFINE OFF;
 SET SQLBLANKLINES ON;
 
 -- ----------------------------------------------------------------------------
--- Query 1: Active Project Squad Workload & RAG Risk Audit
--- Technique: Multi-table JOINs + LEFT JOIN + GROUP BY / HAVING + scalar subquery
--- Purpose  : Summarizes each active project, its company, active squad size,
---            logged weekly progress count, latest RAG health status, and total
---            project views across squads that have at least 1 logged update.
+-- 1. USERS (Parent table for Admins, Employers/Companies, and Students)
 -- ----------------------------------------------------------------------------
-SELECT
-    p.project_id,
-    p.project_title,
-    c.company_name,
-    t.team_name,
-    COUNT(DISTINCT CASE WHEN tm.membership_status = 'ACTIVE' THEN tm.student_id END) AS active_members,
-    COUNT(DISTINCT wl.log_id) AS logged_weeks,
-    (
-        SELECT wl2.ai_rag_status
-        FROM   dxp_weekly_logs wl2
-        WHERE  wl2.team_id = t.team_id
-          AND  wl2.week_number = (
-                   SELECT MAX(wl3.week_number)
-                   FROM   dxp_weekly_logs wl3
-                   WHERE  wl3.team_id = t.team_id
-               )
-          AND  ROWNUM = 1
-    ) AS latest_rag_status,
-    COUNT(DISTINCT pv.view_id) AS total_views
-FROM       dxp_projects p
-JOIN       companies c
-           ON p.company_id = c.company_id
-JOIN       project_teams t
-           ON p.project_id = t.project_id
-LEFT JOIN  project_team_members tm
-           ON t.team_id = tm.team_id
-LEFT JOIN  dxp_weekly_logs wl
-           ON t.team_id = wl.team_id
-LEFT JOIN  project_views pv
-           ON p.project_id = pv.project_id
-WHERE      p.project_status = 'IN_PROGRESS'
-GROUP BY   p.project_id, p.project_title, c.company_name, t.team_id, t.team_name
-HAVING     COUNT(DISTINCT wl.log_id) >= 1
-ORDER BY   active_members DESC, total_views DESC, p.project_id;
-
+CREATE TABLE users (
+    user_id        VARCHAR2(20)  CONSTRAINT pk_users PRIMARY KEY,
+    email          VARCHAR2(120) CONSTRAINT nn_users_email NOT NULL
+                                 CONSTRAINT uq_users_email UNIQUE,
+    password_hash  VARCHAR2(255) CONSTRAINT nn_users_pwd NOT NULL,
+    user_role      VARCHAR2(20)  CONSTRAINT nn_users_role NOT NULL
+                                 CONSTRAINT ck_users_role CHECK (user_role IN ('ADMIN', 'EMPLOYER', 'STUDENT')),
+    phone_number   VARCHAR2(25),
+    account_status VARCHAR2(20)  DEFAULT 'ACTIVE'
+                                 CONSTRAINT nn_users_status NOT NULL
+                                 CONSTRAINT ck_users_status CHECK (account_status IN ('ACTIVE', 'INACTIVE', 'SUSPENDED')),
+    created_at     TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL
+);
 
 -- ----------------------------------------------------------------------------
--- Query 2: Student Skill-Match Coverage for Required Project Skills
--- Technique: Multi-table JOINs + correlated subquery + GROUP BY / HAVING
--- Purpose  : Evaluates students against each project's required skills, showing
---            matched skill count vs. total required skills and filtering to
---            candidates who match at least 2 required skills on a project.
+-- 2. STUDENTS (1:1 profile linked to USERS)
 -- ----------------------------------------------------------------------------
-SELECT
-    s.student_id,
-    s.full_name,
-    s.field_of_study,
-    p.project_id,
-    p.project_title,
-    COUNT(DISTINCT prs.skill_name) AS matched_skills,
-    (
+CREATE TABLE students (
+    student_id            VARCHAR2(20)  CONSTRAINT pk_students PRIMARY KEY,
+    user_id               VARCHAR2(20)  CONSTRAINT nn_students_user NOT NULL
+                                        CONSTRAINT uq_students_user UNIQUE,
+    full_name             VARCHAR2(120) CONSTRAINT nn_students_name NOT NULL,
+    institution_name      VARCHAR2(150) CONSTRAINT nn_students_inst NOT NULL,
+    field_of_study        VARCHAR2(120) CONSTRAINT nn_students_field NOT NULL,
+    year_of_study         VARCHAR2(20)  CONSTRAINT nn_students_year NOT NULL
+                                        CONSTRAINT ck_students_year CHECK (year_of_study IN ('YEAR_1', 'YEAR_2', 'YEAR_3', 'YEAR_4', 'POSTGRAD')),
+    expected_grad_year    NUMBER(4)     CONSTRAINT nn_students_grad NOT NULL,
+    is_seeking_internship NUMBER(1)     DEFAULT 1
+                                        CONSTRAINT nn_students_intern NOT NULL
+                                        CONSTRAINT ck_students_intern CHECK (is_seeking_internship IN (0, 1)),
+    availability_date     DATE,
+    bio_summary           VARCHAR2(500),
+    CONSTRAINT fk_students_user FOREIGN KEY (user_id) REFERENCES users (user_id)
+);
+
+-- ----------------------------------------------------------------------------
+-- 3. STUDENT_SKILLS (1:M with STUDENTS)
+-- ----------------------------------------------------------------------------
+CREATE TABLE student_skills (
+    skill_id          VARCHAR2(20)  CONSTRAINT pk_student_skills PRIMARY KEY,
+    student_id        VARCHAR2(20)  CONSTRAINT nn_ss_student NOT NULL,
+    skill_name        VARCHAR2(80)  CONSTRAINT nn_ss_name NOT NULL,
+    skill_category    VARCHAR2(20)  CONSTRAINT nn_ss_cat NOT NULL
+                                    CONSTRAINT ck_ss_cat CHECK (skill_category IN ('TECHNICAL', 'SOFTWARE', 'SOFT')),
+    is_ai_recommended NUMBER(1)     DEFAULT 0
+                                    CONSTRAINT nn_ss_ai NOT NULL
+                                    CONSTRAINT ck_ss_ai CHECK (is_ai_recommended IN (0, 1)),
+    CONSTRAINT fk_ss_student FOREIGN KEY (student_id) REFERENCES students (student_id),
+    CONSTRAINT uq_ss_student_skill UNIQUE (student_id, skill_name)
+);
+
+-- ----------------------------------------------------------------------------
+-- 4. STUDENT_EXPERIENCES (1:M with STUDENTS)
+-- ----------------------------------------------------------------------------
+CREATE TABLE student_experiences (
+    experience_id     VARCHAR2(20)  CONSTRAINT pk_student_experiences PRIMARY KEY,
+    student_id        VARCHAR2(20)  CONSTRAINT nn_se_student NOT NULL,
+    experience_type   VARCHAR2(20)  CONSTRAINT nn_se_type NOT NULL
+                                    CONSTRAINT ck_se_type CHECK (experience_type IN ('INTERNSHIP', 'CLUB', 'VOLUNTEER', 'WORK', 'COMPETITION')),
+    organization_name VARCHAR2(150) CONSTRAINT nn_se_org NOT NULL,
+    role_title        VARCHAR2(100) CONSTRAINT nn_se_role NOT NULL,
+    description       VARCHAR2(500),
+    start_date        DATE          CONSTRAINT nn_se_start NOT NULL,
+    end_date          DATE,
+    CONSTRAINT fk_se_student FOREIGN KEY (student_id) REFERENCES students (student_id),
+    CONSTRAINT ck_se_dates CHECK (end_date IS NULL OR end_date >= start_date)
+);
+
+-- ----------------------------------------------------------------------------
+-- 5. COMPANIES (1:1 company profile linked to EMPLOYER USERS)
+-- ----------------------------------------------------------------------------
+CREATE TABLE companies (
+    company_id      VARCHAR2(20)  CONSTRAINT pk_companies PRIMARY KEY,
+    user_id         VARCHAR2(20)  CONSTRAINT nn_comp_user NOT NULL
+                                  CONSTRAINT uq_comp_user UNIQUE,
+    company_name    VARCHAR2(150) CONSTRAINT nn_comp_name NOT NULL,
+    registration_no VARCHAR2(50)  CONSTRAINT nn_comp_reg NOT NULL
+                                  CONSTRAINT uq_comp_reg UNIQUE,
+    company_sector  VARCHAR2(40)  CONSTRAINT nn_comp_sector NOT NULL
+                                  CONSTRAINT ck_comp_sector CHECK (company_sector IN ('TECH', 'ENTERPRISE', 'FINANCE', 'CONSULTING', 'STARTUP', 'OTHER')),
+    contact_person  VARCHAR2(100) CONSTRAINT nn_comp_person NOT NULL,
+    contact_email   VARCHAR2(120) CONSTRAINT nn_comp_email NOT NULL
+                                  CONSTRAINT uq_comp_email UNIQUE,
+    CONSTRAINT fk_comp_user FOREIGN KEY (user_id) REFERENCES users (user_id)
+);
+
+-- ----------------------------------------------------------------------------
+-- 6. DXP_PROJECTS (1:M with COMPANIES and scoped by ADMIN USER)
+-- ----------------------------------------------------------------------------
+CREATE TABLE dxp_projects (
+    project_id          VARCHAR2(20)  CONSTRAINT pk_dxp_projects PRIMARY KEY,
+    company_id          VARCHAR2(20)  CONSTRAINT nn_proj_comp NOT NULL,
+    project_title       VARCHAR2(200) CONSTRAINT nn_proj_title NOT NULL,
+    problem_statement   VARCHAR2(1000) CONSTRAINT nn_proj_prob NOT NULL,
+    expected_outcome    VARCHAR2(1000) CONSTRAINT nn_proj_out NOT NULL,
+    duration_weeks      NUMBER(2)     DEFAULT 10
+                                      CONSTRAINT nn_proj_dur NOT NULL
+                                      CONSTRAINT ck_proj_dur CHECK (duration_weeks = 10),
+    project_status      VARCHAR2(30)  DEFAULT 'OPEN_FOR_SUBMISSION'
+                                      CONSTRAINT nn_proj_status NOT NULL
+                                      CONSTRAINT ck_proj_status CHECK (project_status IN ('DRAFT', 'OPEN_FOR_SUBMISSION', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED')),
+    scoped_by_admin_id  VARCHAR2(20)  CONSTRAINT nn_proj_admin NOT NULL,
+    submission_deadline TIMESTAMP WITH TIME ZONE CONSTRAINT nn_proj_dead NOT NULL,
+    kickoff_date        DATE,
+    CONSTRAINT fk_proj_comp  FOREIGN KEY (company_id)         REFERENCES companies (company_id),
+    CONSTRAINT fk_proj_admin FOREIGN KEY (scoped_by_admin_id) REFERENCES users (user_id)
+);
+
+-- ----------------------------------------------------------------------------
+-- 7. PROJECT_REQUIRED_SKILLS (1:M with DXP_PROJECTS)
+-- ----------------------------------------------------------------------------
+CREATE TABLE project_required_skills (
+    mapping_id   VARCHAR2(20) CONSTRAINT pk_proj_req_skills PRIMARY KEY,
+    project_id   VARCHAR2(20) CONSTRAINT nn_prs_proj NOT NULL,
+    skill_name   VARCHAR2(80) CONSTRAINT nn_prs_name NOT NULL,
+    is_mandatory NUMBER(1)    DEFAULT 1
+                              CONSTRAINT nn_prs_mand NOT NULL
+                              CONSTRAINT ck_prs_mand CHECK (is_mandatory IN (0, 1)),
+    CONSTRAINT fk_prs_proj FOREIGN KEY (project_id) REFERENCES dxp_projects (project_id),
+    CONSTRAINT uq_prs_proj_skill UNIQUE (project_id, skill_name)
+);
+
+-- ----------------------------------------------------------------------------
+-- 8. PROJECT_PROPOSALS (M:N bridge between DXP_PROJECTS and STUDENTS)
+-- ----------------------------------------------------------------------------
+CREATE TABLE project_proposals (
+    proposal_id   VARCHAR2(20)   CONSTRAINT pk_project_proposals PRIMARY KEY,
+    project_id    VARCHAR2(20)   CONSTRAINT nn_prop_proj NOT NULL,
+    student_id    VARCHAR2(20)   CONSTRAINT nn_prop_stud NOT NULL,
+    proposal_text VARCHAR2(1000) CONSTRAINT nn_prop_text NOT NULL,
+    prototype_url VARCHAR2(255),
+    ai_score      NUMBER(5,2)    CONSTRAINT ck_prop_score CHECK (ai_score BETWEEN 0 AND 100),
+    review_status VARCHAR2(20)   DEFAULT 'SUBMITTED'
+                                 CONSTRAINT nn_prop_status NOT NULL
+                                 CONSTRAINT ck_prop_status CHECK (review_status IN ('SUBMITTED', 'SHORTLISTED', 'ACCEPTED', 'REJECTED')),
+    submitted_at  TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    CONSTRAINT fk_prop_proj FOREIGN KEY (project_id) REFERENCES dxp_projects (project_id),
+    CONSTRAINT fk_prop_stud FOREIGN KEY (student_id) REFERENCES students (student_id),
+    CONSTRAINT uq_prop_proj_stud UNIQUE (project_id, student_id)
+);
+
+-- ----------------------------------------------------------------------------
+-- 9. PROJECT_TEAMS (1:1 assigned squad per DXP_PROJECTS)
+-- ----------------------------------------------------------------------------
+CREATE TABLE project_teams (
+    team_id            VARCHAR2(20)  CONSTRAINT pk_project_teams PRIMARY KEY,
+    project_id         VARCHAR2(20)  CONSTRAINT nn_team_proj NOT NULL
+                                     CONSTRAINT uq_team_proj UNIQUE,
+    team_name          VARCHAR2(100) CONSTRAINT nn_team_name NOT NULL,
+    formed_date        DATE          CONSTRAINT nn_team_formed NOT NULL,
+    kickoff_meeting_at TIMESTAMP WITH TIME ZONE,
+    CONSTRAINT fk_team_proj FOREIGN KEY (project_id) REFERENCES dxp_projects (project_id)
+);
+
+-- ----------------------------------------------------------------------------
+-- 10. PROJECT_TEAM_MEMBERS (M:N bridge between PROJECT_TEAMS and STUDENTS)
+-- ----------------------------------------------------------------------------
+CREATE TABLE project_team_members (
+    member_id         VARCHAR2(20) CONSTRAINT pk_project_team_members PRIMARY KEY,
+    team_id           VARCHAR2(20) CONSTRAINT nn_ptm_team NOT NULL,
+    student_id        VARCHAR2(20) CONSTRAINT nn_ptm_stud NOT NULL,
+    role_designation  VARCHAR2(40) CONSTRAINT nn_ptm_role NOT NULL,
+    membership_status VARCHAR2(20) DEFAULT 'ACTIVE'
+                                   CONSTRAINT nn_ptm_status NOT NULL
+                                   CONSTRAINT ck_ptm_status CHECK (membership_status IN ('ACTIVE', 'INACTIVE', 'REMOVED')),
+    joined_at         TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    CONSTRAINT fk_ptm_team FOREIGN KEY (team_id)    REFERENCES project_teams (team_id),
+    CONSTRAINT fk_ptm_stud FOREIGN KEY (student_id) REFERENCES students (student_id),
+    CONSTRAINT uq_ptm_team_stud UNIQUE (team_id, student_id)
+);
+
+-- ----------------------------------------------------------------------------
+-- 11. DXP_WEEKLY_LOGS (Weekly sprint & RAG risk logs per team)
+-- ----------------------------------------------------------------------------
+CREATE TABLE dxp_weekly_logs (
+    log_id              VARCHAR2(20)   CONSTRAINT pk_dxp_weekly_logs PRIMARY KEY,
+    team_id             VARCHAR2(20)   CONSTRAINT nn_wl_team NOT NULL,
+    student_id          VARCHAR2(20)   CONSTRAINT nn_wl_stud NOT NULL,
+    week_number         NUMBER(2)      CONSTRAINT nn_wl_week NOT NULL
+                                       CONSTRAINT ck_wl_week CHECK (week_number BETWEEN 1 AND 10),
+    tasks_completed     VARCHAR2(1000) CONSTRAINT nn_wl_done NOT NULL,
+    tasks_planned       VARCHAR2(1000) CONSTRAINT nn_wl_plan NOT NULL,
+    blockers_challenges VARCHAR2(500),
+    ai_rag_status       VARCHAR2(10)   CONSTRAINT nn_wl_rag NOT NULL
+                                       CONSTRAINT ck_wl_rag CHECK (ai_rag_status IN ('GREEN', 'YELLOW', 'RED')),
+    admin_review_status VARCHAR2(20)   DEFAULT 'PENDING'
+                                       CONSTRAINT nn_wl_rev NOT NULL
+                                       CONSTRAINT ck_wl_rev CHECK (admin_review_status IN ('PENDING', 'REVIEWED', 'FLAGGED')),
+    logged_at           TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    CONSTRAINT fk_wl_team FOREIGN KEY (team_id)    REFERENCES project_teams (team_id),
+    CONSTRAINT fk_wl_stud FOREIGN KEY (student_id) REFERENCES students (student_id),
+    CONSTRAINT uq_wl_team_week UNIQUE (team_id, week_number)
+);
+
+-- ----------------------------------------------------------------------------
+-- 12. PROJECT_VIEWS (Analytics tracking with IDENTITY primary key)
+-- ----------------------------------------------------------------------------
+CREATE TABLE project_views (
+    view_id    NUMBER GENERATED BY DEFAULT AS IDENTITY CONSTRAINT pk_project_views PRIMARY KEY,
+    project_id VARCHAR2(20) CONSTRAINT nn_pv_proj NOT NULL,
+    student_id VARCHAR2(20),
+    ip_address VARCHAR2(45) CONSTRAINT nn_pv_ip NOT NULL,
+    viewed_at  TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    CONSTRAINT fk_pv_proj FOREIGN KEY (project_id) REFERENCES dxp_projects (project_id),
+    CONSTRAINT fk_pv_stud FOREIGN KEY (student_id) REFERENCES students (student_id)
+);
+
+-- ============================================================================
+-- BUSINESS RULE TRIGGERS (Referenced in 03_seed_dml.sql comments)
+-- ============================================================================
+
+-- Trigger 1: Enforce maximum 7 TECHNICAL skills per student
+CREATE OR REPLACE TRIGGER trg_max_tech_skills
+BEFORE INSERT OR UPDATE ON student_skills
+FOR EACH ROW
+DECLARE
+    v_count NUMBER;
+BEGIN
+    IF :NEW.skill_category = 'TECHNICAL' THEN
         SELECT COUNT(*)
-        FROM   project_required_skills prs2
-        WHERE  prs2.project_id = p.project_id
-    ) AS total_required_skills
-FROM       students s
-JOIN       student_skills ss
-           ON s.student_id = ss.student_id
-JOIN       project_required_skills prs
-           ON UPPER(TRIM(ss.skill_name)) = UPPER(TRIM(prs.skill_name))
-JOIN       dxp_projects p
-           ON prs.project_id = p.project_id
-GROUP BY   s.student_id, s.full_name, s.field_of_study, p.project_id, p.project_title
-HAVING     COUNT(DISTINCT prs.skill_name) >= 2
-ORDER BY   matched_skills DESC, s.student_id, p.project_id;
+        INTO   v_count
+        FROM   student_skills
+        WHERE  student_id = :NEW.student_id
+          AND  skill_category = 'TECHNICAL'
+          AND  (:OLD.skill_id IS NULL OR skill_id <> :OLD.skill_id);
 
+        IF v_count >= 7 THEN
+            RAISE_APPLICATION_ERROR(-20001, 'A student cannot exceed 7 TECHNICAL skills.');
+        END IF;
+    END IF;
+END;
+/
 
--- ----------------------------------------------------------------------------
--- Query 3: Active Internship-Seeking Squad Members in Good Standing
--- Technique: Nested EXISTS & NOT EXISTS subqueries + JOIN with USERS
--- Purpose  : Finds students actively seeking internships who are currently
---            assigned to an ACTIVE project team and have zero RED risk flags
---            in their team's weekly progress logs.
--- ----------------------------------------------------------------------------
-SELECT
-    s.student_id,
-    s.full_name,
-    u.email,
-    s.field_of_study,
-    s.year_of_study,
-    TO_CHAR(s.availability_date, 'YYYY-MM-DD') AS availability_date
-FROM       students s
-JOIN       users u
-           ON s.user_id = u.user_id
-WHERE      s.is_seeking_internship = 1
-  AND      EXISTS (
-               SELECT 1
-               FROM   project_team_members tm
-               WHERE  tm.student_id = s.student_id
-                 AND  tm.membership_status = 'ACTIVE'
-           )
-  AND      NOT EXISTS (
-               SELECT 1
-               FROM   project_team_members tm2
-               JOIN   dxp_weekly_logs wl
-                      ON tm2.team_id = wl.team_id
-               WHERE  tm2.student_id = s.student_id
-                 AND  wl.ai_rag_status = 'RED'
-           )
-ORDER BY   s.student_id;
+-- Trigger 2: Enforce maximum 5 ACTIVE members per project team
+CREATE OR REPLACE TRIGGER trg_max_active_team_members
+BEFORE INSERT OR UPDATE ON project_team_members
+FOR EACH ROW
+DECLARE
+    v_active_count NUMBER;
+BEGIN
+    IF :NEW.membership_status = 'ACTIVE' THEN
+        SELECT COUNT(*)
+        INTO   v_active_count
+        FROM   project_team_members
+        WHERE  team_id = :NEW.team_id
+          AND  membership_status = 'ACTIVE'
+          AND  (:OLD.member_id IS NULL OR member_id <> :OLD.member_id);
 
-
--- ----------------------------------------------------------------------------
--- Query 4: Above-Average Proposal AI Scores by Project
--- Technique: Multi-table JOIN + correlated average subquery
--- Purpose  : Lists project proposals whose AI evaluation score is greater than
---            or equal to the average AI score across all proposals for that
---            same project.
--- ----------------------------------------------------------------------------
-SELECT
-    pr.proposal_id,
-    p.project_id,
-    p.project_title,
-    c.company_name,
-    s.full_name AS applicant_name,
-    pr.ai_score,
-    ROUND(
-        (
-            SELECT AVG(pr2.ai_score)
-            FROM   project_proposals pr2
-            WHERE  pr2.project_id = pr.project_id
-        ),
-        2
-    ) AS project_avg_ai_score,
-    pr.review_status
-FROM       project_proposals pr
-JOIN       dxp_projects p
-           ON pr.project_id = p.project_id
-JOIN       companies c
-           ON p.company_id = c.company_id
-JOIN       students s
-           ON pr.student_id = s.student_id
-WHERE      pr.ai_score >= (
-               SELECT AVG(pr3.ai_score)
-               FROM   project_proposals pr3
-               WHERE  pr3.project_id = pr.project_id
-           )
-ORDER BY   pr.ai_score DESC, pr.proposal_id;
+        IF v_active_count >= 5 THEN
+            RAISE_APPLICATION_ERROR(-20002, 'A project team cannot exceed 5 ACTIVE members.');
+        END IF;
+    END IF;
+END;
+/
