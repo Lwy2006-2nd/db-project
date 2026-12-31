@@ -8,6 +8,31 @@
 
 SET DEFINE OFF;
 SET SQLBLANKLINES ON;
+SET LINESIZE 220
+SET PAGESIZE 100
+SET TRIMSPOOL ON
+SET WRAP OFF
+SET TAB OFF
+
+-- SQL*Plus only: uncomment and run with SQL*Plus to spool this script's output.
+-- SPOOL query_logs_and_screenshots/04_complex_queries_output.txt
+
+COLUMN project_id           FORMAT A10
+COLUMN project_title        FORMAT A38
+COLUMN company_name         FORMAT A28
+COLUMN team_name            FORMAT A18
+COLUMN latest_rag_status    FORMAT A17
+COLUMN student_id           FORMAT A10
+COLUMN full_name            FORMAT A20
+COLUMN field_of_study       FORMAT A30
+COLUMN email                FORMAT A28
+COLUMN year_of_study        FORMAT A13
+COLUMN availability_date    FORMAT A17
+COLUMN proposal_id          FORMAT A11
+COLUMN applicant_name       FORMAT A20
+COLUMN review_status        FORMAT A13
+
+-- SPOOL query_logs_and_screenshots/04_complex_queries_output.txt
 
 -- ----------------------------------------------------------------------------
 -- Query 1: Active Project Squad Workload & RAG Risk Audit
@@ -153,3 +178,5 @@ WHERE      pr.ai_score >= (
                WHERE  pr3.project_id = pr.project_id
            )
 ORDER BY   pr.ai_score DESC, pr.proposal_id;
+
+-- SPOOL OFF
