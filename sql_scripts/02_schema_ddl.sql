@@ -224,46 +224,96 @@ CREATE TABLE project_views (
 -- BUSINESS RULE TRIGGERS (Referenced in 03_seed_dml.sql comments)
 -- ============================================================================
 
--- Trigger 1: Enforce maximum 7 TECHNICAL skills per student
+-- Trigger 1 (BR-02): Max 7 TECHNICAL skills per student (ORA-04091 safe)
 CREATE OR REPLACE TRIGGER trg_max_tech_skills
-BEFORE INSERT OR UPDATE ON student_skills
-FOR EACH ROW
-DECLARE
-    v_count NUMBER;
-BEGIN
-    IF :NEW.skill_category = 'TECHNICAL' THEN
-        SELECT COUNT(*)
-        INTO   v_count
-        FROM   student_skills
-        WHERE  student_id = :NEW.student_id
-          AND  skill_category = 'TECHNICAL'
-          AND  (:OLD.skill_id IS NULL OR skill_id <> :OLD.skill_id);
+FOR INSERT OR UPDATE OF student_id, skill_category ON student_skills
+COMPOUND TRIGGER
 
-        IF v_count >= 7 THEN
-            RAISE_APPLICATION_ERROR(-20001, 'A student cannot exceed 7 TECHNICAL skills.');
+    TYPE t_student_id_set IS TABLE OF PLS_INTEGER INDEX BY VARCHAR2(36);
+    g_student_ids t_student_id_set;
+
+    AFTER EACH ROW IS
+    BEGIN
+        IF :NEW.skill_category = 'TECHNICAL' AND (
+            INSERTING
+            OR :OLD.skill_category IS NULL
+            OR :OLD.skill_category <> 'TECHNICAL'
+            OR :OLD.student_id     <> :NEW.student_id
+        ) THEN
+            g_student_ids(:NEW.student_id) := 1;
         END IF;
-    END IF;
-END;
+    END AFTER EACH ROW;
+
+    AFTER STATEMENT IS
+        v_student_id VARCHAR2(36);
+        v_tech_count NUMBER;
+    BEGIN
+        v_student_id := g_student_ids.FIRST;
+        WHILE v_student_id IS NOT NULL LOOP
+            SELECT COUNT(*)
+            INTO   v_tech_count
+            FROM   student_skills
+            WHERE  student_id     = v_student_id
+              AND  skill_category = 'TECHNICAL';
+
+            IF v_tech_count > 7 THEN
+                RAISE_APPLICATION_ERROR(
+                    -20001,
+                    'A student cannot exceed 7 TECHNICAL skills.'
+                );
+            END IF;
+
+            v_student_id := g_student_ids.NEXT(v_student_id);
+        END LOOP;
+        g_student_ids.DELETE;
+    END AFTER STATEMENT;
+
+END trg_max_tech_skills;
 /
 
--- Trigger 2: Enforce maximum 5 ACTIVE members per project team
+-- Trigger 2 (BR-03): Max 5 ACTIVE members per team (ORA-04091 safe)
 CREATE OR REPLACE TRIGGER trg_max_active_team_members
-BEFORE INSERT OR UPDATE ON project_team_members
-FOR EACH ROW
-DECLARE
-    v_active_count NUMBER;
-BEGIN
-    IF :NEW.membership_status = 'ACTIVE' THEN
-        SELECT COUNT(*)
-        INTO   v_active_count
-        FROM   project_team_members
-        WHERE  team_id = :NEW.team_id
-          AND  membership_status = 'ACTIVE'
-          AND  (:OLD.member_id IS NULL OR member_id <> :OLD.member_id);
+FOR INSERT OR UPDATE OF team_id, membership_status ON project_team_members
+COMPOUND TRIGGER
 
-        IF v_active_count >= 5 THEN
-            RAISE_APPLICATION_ERROR(-20002, 'A project team cannot exceed 5 ACTIVE members.');
+    TYPE t_team_id_set IS TABLE OF PLS_INTEGER INDEX BY VARCHAR2(36);
+    g_team_ids t_team_id_set;
+
+    AFTER EACH ROW IS
+    BEGIN
+        IF :NEW.membership_status = 'ACTIVE' AND (
+            INSERTING
+            OR :OLD.membership_status IS NULL
+            OR :OLD.membership_status <> 'ACTIVE'
+            OR :OLD.team_id           <> :NEW.team_id
+        ) THEN
+            g_team_ids(:NEW.team_id) := 1;
         END IF;
-    END IF;
-END;
+    END AFTER EACH ROW;
+
+    AFTER STATEMENT IS
+        v_team_id        VARCHAR2(36);
+        v_active_members NUMBER;
+    BEGIN
+        v_team_id := g_team_ids.FIRST;
+        WHILE v_team_id IS NOT NULL LOOP
+            SELECT COUNT(*)
+            INTO   v_active_members
+            FROM   project_team_members
+            WHERE  team_id           = v_team_id
+              AND  membership_status = 'ACTIVE';
+
+            IF v_active_members > 5 THEN
+                RAISE_APPLICATION_ERROR(
+                    -20002,
+                    'A project team cannot exceed 5 ACTIVE members.'
+                );
+            END IF;
+
+            v_team_id := g_team_ids.NEXT(v_team_id);
+        END LOOP;
+        g_team_ids.DELETE;
+    END AFTER STATEMENT;
+
+END trg_max_active_team_members;
 /

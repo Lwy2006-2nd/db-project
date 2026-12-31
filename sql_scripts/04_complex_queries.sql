@@ -84,11 +84,10 @@ ORDER BY   matched_skills DESC, s.student_id, p.project_id;
 
 
 -- ----------------------------------------------------------------------------
--- Query 3: Unassigned Internship-Seeking Students Missing Shortlisted Proposals
--- Technique: Nested NOT EXISTS subqueries + JOIN with USERS
--- Purpose  : Finds students actively seeking internships who do not already
---            have an ACTIVE team membership and have not submitted any
---            SHORTLISTED or ACCEPTED project proposal.
+-- Query 3: Active Internship-Seeking Students with No RED RAG Logs
+-- Technique: Correlated EXISTS + NOT EXISTS subqueries + JOIN with USERS
+-- Purpose : Lists students actively seeking internships who currently hold an
+--           ACTIVE team membership and belong to no team with a RED RAG log.
 -- ----------------------------------------------------------------------------
 SELECT
     s.student_id,

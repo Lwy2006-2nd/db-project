@@ -1,1 +1,0 @@
-DELETE FROM project_views WHERE view_id > 3; COMMIT;
