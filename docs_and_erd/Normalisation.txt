@@ -1,0 +1,360 @@
+Normalization was carried out using five business forms. Each form was analysed from UNF
+to 1NF, 2NF, and 3NF. Repeating groups were split to accomplish 1NF, partial dependencies
+were investigated and removed to reach 2NF, and transitive dependencies were eliminated
+to achieve 3NF. The relationships from the five forms were then combined into a final set of
+12 tables.
+
+Notation: PK = primary key; FK = foreign key; braces { } indicate a repeating group in UNF.
+Natural keys are used during the 1NF and 2NF steps, while surrogate IDs (VARCHAR2(20)
+for main entities and an Oracle IDENTITY number for view_id) are introduced during the final
+3NF implementation.
+
+===============================================================================
+7.1 FORM 1 —— USER REGISTRATION & PROFILE
+===============================================================================
+
+UNF
+---
+USER_PROFILE_FORM(
+    email, password_hash, user_role, phone_number, account_status,
+    full_name, institution_name, field_of_study, year_of_study,
+    expected_grad_year, is_seeking_internship, availability_date,
+    bio_summary,
+    {skill_name, skill_category, is_ai_recommended},
+    {experience_type, organization_name, role_title, description,
+     start_date, end_date}
+)
+
+• Non-repeating attributes: login account and student profile details.
+• Repeating group 1: student skills.
+• Repeating group 2: student experiences.
+
+1NF
+---
+Each repeating group is split into its own relation so every cell holds a single atomic value:
+
+• USER_PROFILE(
+    email(PK), password_hash, user_role, phone_number, account_status,
+    full_name, institution_name, field_of_study, year_of_study,
+    expected_grad_year, is_seeking_internship, availability_date, bio_summary
+  )
+• STUDENT_SKILLS(email(PK, FK), skill_name(PK), skill_category, is_ai_recommended)
+• STUDENT_EXPERIENCES(
+    email(PK, FK), organization_name(PK), role_title(PK), start_date(PK),
+    experience_type, description, end_date
+  )
+
+Keys: USER_PROFILE uses email; STUDENT_SKILLS uses (email, skill_name);
+STUDENT_EXPERIENCES uses a four-part key (email, organization_name, role_title,
+start_date) so a student can hold multiple roles at the same organization or return later.
+
+2NF
+---
+Every non-key attribute in STUDENT_SKILLS and STUDENT_EXPERIENCES depends on
+the full composite key (skill_category is assigned per student entry, so the same skill name
+can be categorized differently by different students). No partial dependencies exist, so the
+relations remain unchanged:
+
+• USER_PROFILE(
+    email(PK), password_hash, user_role, phone_number, account_status,
+    full_name, institution_name, field_of_study, year_of_study,
+    expected_grad_year, is_seeking_internship, availability_date, bio_summary
+  )
+• STUDENT_SKILLS(email(PK, FK), skill_name(PK), skill_category, is_ai_recommended)
+• STUDENT_EXPERIENCES(
+    email(PK, FK), organization_name(PK), role_title(PK), start_date(PK),
+    experience_type, description, end_date
+  )
+
+--- 21 ---
+
+3NF
+---
+Once login accounts are assigned the VARCHAR2(20) surrogate key user_id, a transitive
+dependency exists: email → user_id → full_name, institution_name, field_of_study,
+year_of_study, expected_grad_year, is_seeking_internship, availability_date, bio_summary.
+Student profile attributes describe the student profile rather than authentication credentials.
+USER_PROFILE is split into USERS (authentication) and STUDENTS (profile). Surrogate
+keys (VARCHAR2(20)) are introduced—user_id for USERS, student_id for STUDENTS,
+skill_id for STUDENT_SKILLS, and experience_id for STUDENT_EXPERIENCES—to
+replace email and the composite keys so references remain stable if a student changes their
+email. user_id in STUDENTS is a unique foreign key enforcing a 1:1 link to USERS, and
+created_at is added to USERS at implementation:
+
+• USERS(user_id(PK), email, password_hash, user_role, phone_number, account_status,
+  created_at)
+• STUDENTS(
+    student_id(PK), user_id(FK), full_name, institution_name, field_of_study,
+    year_of_study, expected_grad_year, is_seeking_internship, availability_date,
+    bio_summary
+  )
+• STUDENT_SKILLS(skill_id(PK), student_id(FK), skill_name, skill_category,
+  is_ai_recommended)
+• STUDENT_EXPERIENCES(
+    experience_id(PK), student_id(FK), experience_type, organization_name,
+    role_title, description, start_date, end_date
+  )
+
+Resulting tables: USERS, STUDENTS, STUDENT_SKILLS, STUDENT_EXPERIENCES.
+
+===============================================================================
+7.2 FORM 2 —— Company Registration & Project Scoping
+===============================================================================
+
+UNF
+---
+COMPANY_PROJECT_FORM(
+    user_id, company_name, registration_no, company_sector, contact_person,
+    contact_email,
+    {project_title, problem_statement, expected_outcome, duration_weeks,
+     project_status, scoped_by_admin_id, submission_deadline, kickoff_date,
+     {skill_name, is_mandatory}}
+)
+
+• Non-repeating attributes: company profile details identified by employer account
+  user_id.
+• Repeating group 1: company projects.\
+• Repeating group 2 (nested inside projects): required skills per project.
+
+1NF
+---
+Companies are separated from projects, and the nested skill group is flattened into
+DXP_PROJECTS:
+
+• COMPANIES(
+    user_id(PK, FK), company_name, registration_no, company_sector,
+    contact_person, contact_email
+  )
+• DXP_PROJECTS(
+    user_id(PK, FK), project_title(PK), skill_name(PK), problem_statement,
+    expected_outcome, duration_weeks, project_status, scoped_by_admin_id(FK),
+    submission_deadline, kickoff_date, is_mandatory
+  )
+
+scoped_by_admin_id references USERS(user_id) for the administrator who scoped the
+project.
+
+--- 22 ---
+
+2NF
+---
+In DXP_PROJECTS, project details depend only on (user_id, project_title), not on
+skill_name, while is_mandatory depends on the full key (user_id, project_title, skill_name).
+Splitting out required skills removes these partial dependencies:
+
+• COMPANIES(
+    user_id(PK, FK), company_name, registration_no, company_sector,
+    contact_person, contact_email
+  )
+• DXP_PROJECTS(
+    user_id(PK, FK), project_title(PK), problem_statement, expected_outcome,
+    duration_weeks, project_status, scoped_by_admin_id(FK), submission_deadline,
+    kickoff_date
+  )
+• PROJECT_REQUIRED_SKILLS(
+    user_id(PK, FK), project_title(PK, FK), skill_name(PK), is_mandatory
+  )
+
+3NF
+---
+No transitive dependencies remain inside these tables. VARCHAR2(20) surrogate keys—
+company_id, project_id, and mapping_id—are introduced to replace user_id (kept as a
+unique 1:1 FK on COMPANIES) and the composite key (user_id, project_title):
+
+• COMPANIES(
+    company_id(PK), user_id(FK), company_name, registration_no, company_sector,
+    contact_person, contact_email
+  )
+• DXP_PROJECTS(
+    project_id(PK), company_id(FK), scoped_by_admin_id(FK), project_title,
+    problem_statement, expected_outcome, duration_weeks, project_status,
+    submission_deadline, kickoff_date
+  )
+• PROJECT_REQUIRED_SKILLS(mapping_id(PK), project_id(FK), skill_name, is_mandatory)
+
+Resulting tables: COMPANIES, DXP_PROJECTS, PROJECT_REQUIRED_SKILLS.
+
+===============================================================================
+7.3 FORM 3 —— Project Proposal
+===============================================================================
+
+UNF
+---
+PROJECT_PROPOSALS_FORM(
+    student_id, full_name, institution_name,
+    {company_id, company_name, company_sector, project_title, proposal_text,
+     prototype_url, ai_score, review_status, submitted_at}
+)
+
+• Non-repeating attributes: submitting student details (student_id, full_name,
+  institution_name).
+• Repeating group: each submitted proposal and its target project details, identified by
+  (company_id, project_title).
+
+1NF
+---
+The repeating group is flattened using the composite key (student_id, company_id,
+project_title):
+
+• PROJECT_PROPOSALS(
+    student_id(PK, FK), company_id(PK, FK), project_title(PK), full_name,
+    institution_name, company_name, company_sector, proposal_text, prototype_url,
+    ai_score, review_status, submitted_at
+  )
+
+2NF
+---
+full_name and institution_name depend only on student_id; company_name and
+company_sector depend only on company_id. Moving these out leaves only attributes
+dependent on the full composite key (merging with STUDENTS, COMPANIES, and
+DXP_PROJECTS from Forms 1 and 2):
+
+• STUDENTS(student_id(PK), full_name, institution_name) (already exists)
+
+--- 23 ---
+
+• COMPANIES(company_id(PK), company_name, company_sector) (already exists)
+• DXP_PROJECTS(company_id(PK, FK), project_title(PK)) (already exists)
+• PROJECT_PROPOSALS(
+    student_id(PK, FK), company_id(PK, FK), project_title(PK, FK),
+    proposal_text, prototype_url, ai_score, review_status, submitted_at
+  )
+
+3NF
+---
+The VARCHAR2(20) surrogate key proposal_id replaces the three-part primary key, and
+project_id replaces (company_id, project_title). Removing company_id eliminates the
+transitive dependency proposal_id → project_id → company_id, since the sponsoring
+company is already stored in DXP_PROJECTS. A UNIQUE constraint on (project_id,
+student_id) enforces one proposal per student per project:
+
+• PROJECT_PROPOSALS(
+    proposal_id(PK), project_id(FK), student_id(FK), proposal_text, prototype_url,
+    ai_score, review_status, submitted_at
+  )
+
+Resulting table: PROJECT_PROPOSALS.
+
+===============================================================================
+7.4 FORM 4 —— Team Formation & Weekly Scrum Log
+===============================================================================
+
+UNF
+---
+TEAMS_FORM(
+    company_id, project_title, team_name, formed_date, kickoff_meeting_at,
+    {student_id, full_name, role_designation, membership_status, joined_at},
+    {student_id, full_name, week_number, tasks_completed, tasks_planned,
+     blockers_challenges, ai_rag_status, admin_review_status, logged_at}
+)
+
+Non-repeating attributes: project identifier (company_id, project_title) and team details.
+• Repeating group 1: team members.
+• Repeating group 2: weekly Scrum progress logs.
+
+1NF
+---
+Both repeating groups are split into separate relations:
+
+• PROJECT_TEAMS(
+    company_id(PK, FK), project_title(PK, FK), team_name, formed_date,
+    kickoff_meeting_at
+  )
+• PROJECT_TEAM_MEMBERS(
+    company_id(PK, FK), project_title(PK, FK), student_id(PK, FK),
+    full_name, role_designation, membership_status, joined_at
+  )
+• DXP_WEEKLY_LOGS(
+    company_id(PK, FK), project_title(PK, FK), week_number(PK), student_id(PK, FK),
+    full_name, tasks_completed, tasks_planned, blockers_challenges, ai_rag_status,
+    admin_review_status, logged_at
+  )
+
+2NF
+---
+In PROJECT_TEAM_MEMBERS and DXP_WEEKLY_LOGS, full_name depends only on
+student_id rather than the full composite key, so it is removed and kept in STUDENTS from
+Form 1:
+
+• STUDENTS(student_id(PK), full_name) (already exists)
+• PROJECT_TEAMS(
+    company_id(PK, FK), project_title(PK, FK), team_name, formed_date,
+    kickoff_meeting_at
+  )
+• PROJECT_TEAM_MEMBERS(
+    company_id(PK, FK), project_title(PK, FK), student_id(PK, FK),
+    role_designation, membership_status, joined_at
+  )
+• DXP_WEEKLY_LOGS(
+    company_id(PK, FK), project_title(PK, FK), week_number(PK), student_id(PK, FK),
+    tasks_completed, tasks_planned, blockers_challenges, ai_rag_status,
+    admin_review_status, logged_at
+  )
+
+--- 24 ---
+
+3NF
+---
+VARCHAR2(20) surrogate keys—team_id, member_id, and log_id—replace the composite
+keys, and project_id replaces (company_id, project_title) in PROJECT_TEAMS. Both child
+tables reference team_id and student_id. In the Oracle DDL, uq_team_proj enforces one
+team per project, uq_ptm_team_stud prevents duplicate memberships, and
+uq_wl_team_week enforces one weekly log per team per week (Weeks 1–10):
+
+• PROJECT_TEAMS(
+    team_id(PK), project_id(FK), team_name, formed_date, kickoff_meeting_at
+  )
+• PROJECT_TEAM_MEMBERS(
+    member_id(PK), team_id(FK), student_id(FK), role_designation,
+    membership_status, joined_at
+  )
+• DXP_WEEKLY_LOGS(
+    log_id(PK), team_id(FK), student_id(FK), week_number, tasks_completed,
+    tasks_planned, blockers_challenges, ai_rag_status, admin_review_status,
+    logged_at
+  )
+• Resulting tables: PROJECT_TEAMS, PROJECT_TEAM_MEMBERS, DXP_WEEKLY_LOGS.
+
+===============================================================================
+7.5 FORM 5 —— Project View Analytics
+===============================================================================
+
+UNF
+---
+PROJECT_VIEWS_FORM(company_id, project_title, {student_id, ip_address, viewed_at})
+
+• Non-repeating attributes: project identifier (company_id, project_title).
+• Repeating group: each view event (student_id is nullable so anonymous visitors can
+  be logged).
+
+1NF
+---
+The repeating group is split into its own relation using (company_id, project_title,
+ip_address, viewed_at) as the natural composite key (student_id is excluded from the key
+because it can be NULL):
+
+• PROJECT_VIEWS(
+    company_id(PK, FK), project_title(PK, FK), ip_address(PK), viewed_at(PK),
+    student_id(FK)
+  )
+
+2NF
+---
+student_id is the only non-key attribute, and no subset of (company_id, project_title,
+ip_address, viewed_at) determines it alone. No partial dependencies exist:
+
+• PROJECT_VIEWS(
+    company_id(PK, FK), project_title(PK, FK), ip_address(PK), viewed_at(PK),
+    student_id(FK)
+  )
+
+3NF
+---
+view_id is introduced as an Oracle IDENTITY numeric surrogate key to replace the four-part
+composite key (allowing multiple views even if the same IP hits the same timestamp), and
+project_id replaces (company_id, project_title). ip_address remains NOT NULL and
+student_id stays a nullable FK:
+
+• PROJECT_VIEWS(view_id(PK), project_id(FK), student_id(FK), ip_address, viewed_at)
+
+Resulting table: PROJECT_VIEWS.
